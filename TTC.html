@@ -1,0 +1,128 @@
+// ==UserScript==
+// @name         豆包UI自动化调试器 V2.0 (巡逻兵版)
+// @namespace    http://tampermonkey.net/
+// @version      2.0
+// @description  最终版调试器，采用您提出的“持续识别”巡逻兵战术！
+// @author       You & AI Assistant
+// @match        *://*.doubao.com/*
+// @grant        GM_addStyle
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    // --- 配置区 ---
+    const CONFIG = {
+        INPUT_SELECTOR: 'textarea[data-testid="chat_input_input"]',
+        ENABLED_SEND_BUTTON_SELECTOR: 'button[data-testid="chat_input_send_button"][aria-disabled="false"]',
+        ALL_MESSAGE_BLOCKS_SELECTOR: 'div[data-message-id]',
+        PLAY_BUTTON_INSIDE_BLOCK_SELECTOR: 'span[role="img"].semi-icon',
+        AUDIO_PLAYER_SELECTOR: 'audio',
+    };
+
+    // --- 创建调试UI ---
+    function createDebugPanel() {
+        const panel = document.createElement('div');
+        panel.id = 'debug-panel-container';
+        panel.innerHTML = `<div id="debug-panel-header">UI自动化调试器 V2.0</div><textarea id="debug-textarea" placeholder="在此输入要测试的文本..."></textarea><button id="debug-execute-button">执行自动化</button><div id="debug-status">状态：待命中</div>`;
+        document.body.appendChild(panel);
+        GM_addStyle(`#debug-panel-container { position: fixed; bottom: 20px; right: 20px; width: 250px; background-color: #f0f0f0; border: 1px solid #ccc; border-radius: 8px; z-index: 9999; padding: 10px; font-family: sans-serif; box-shadow: 0 4px 8px rgba(0,0,0,0.2); } #debug-panel-header { font-weight: bold; margin-bottom: 10px; text-align: center; } #debug-textarea { width: 100%; height: 60px; box-sizing: border-box; margin-bottom: 10px; } #debug-execute-button { width: 100%; padding: 8px; cursor: pointer; background-color: #4CAF50; color: white; border: none; border-radius: 4px; } #debug-status { margin-top: 10px; font-size: 12px; text-align: center; color: #555; }`);
+        document.getElementById('debug-execute-button').addEventListener('click', runTest);
+    }
+
+    // --- 高仿真输入函数 ---
+    function nativeInput(element, text) {
+        const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+        nativeSetter.call(element, text);
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    // --- 核心测试函数 ---
+    async function runTest() {
+        const textToTest = document.getElementById('debug-textarea').value;
+        const statusDiv = document.getElementById('debug-status');
+        if (!textToTest) { alert("请输入要测试的文本！"); return; }
+        statusDiv.innerText = "状态：正在执行..."; statusDiv.style.color = 'orange';
+        console.clear();
+        console.log(`%c[调试开始] 测试文本: "${textToTest}"`, "color: blue; font-weight: bold;");
+
+        try {
+            console.log("步骤1: 输入并发送...");
+            const inputArea = (await waitForElement(CONFIG.INPUT_SELECTOR, "输入框"))[0];
+            nativeInput(inputArea, textToTest);
+            const sendButton = (await waitForElement(CONFIG.ENABLED_SEND_BUTTON_SELECTOR, "可用的发送按钮"))[0];
+            sendButton.click();
+            console.log("  - 已发送文本√");
+
+            // ================== 【巡逻兵战术】 ==================
+            console.log("步骤2: 启动巡逻兵，持续搜寻最新的播放按钮...");
+            const playButton = await waitForFinalPlayButton();
+            console.log("  - 目标已锁定并摧毁！√");
+            playButton.click();
+            // ===============================================
+
+            console.log("步骤3: 等待<audio>元素出现...");
+            const audioPlayer = (await waitForElement(CONFIG.AUDIO_PLAYER_SELECTOR, "<audio>元素"))[0];
+            console.log("  - <audio>元素已找到！√");
+
+            console.log("%c[调试成功] 自动化全流程跑通！", "color: green; font-weight: bold;");
+            statusDiv.innerText = "状态：执行成功！";
+            statusDiv.style.color = 'green';
+
+        } catch (e) {
+            console.error("【调试失败】", e.message);
+            statusDiv.innerText = `状态：失败！(${e.message})`;
+            statusDiv.style.color = 'red';
+        }
+    }
+
+    // ================== 【终极等待函数：巡逻兵】 ==================
+    function waitForFinalPlayButton(timeout = 15000) {
+        return new Promise((resolve, reject) => {
+            const startTime = Date.now();
+            const interval = setInterval(() => {
+                // 巡逻兵的每一步都是重新侦查
+                const allMessageBlocks = document.querySelectorAll(CONFIG.ALL_MESSAGE_BLOCKS_SELECTOR);
+                if (allMessageBlocks.length > 0) {
+                    const latestMessageBlock = allMessageBlocks[allMessageBlocks.length - 1];
+                    const playButton = latestMessageBlock.querySelector(CONFIG.PLAY_BUTTON_INSIDE_BLOCK_SELECTOR);
+
+                    // 如果在最新的盒子里找到了按钮，就代表胜利！
+                    if (playButton) {
+                        clearInterval(interval);
+                        resolve(playButton); // 返回胜利果实
+                        return;
+                    }
+                }
+
+                // 如果超时，就报告失败
+                if (Date.now() - startTime > timeout) {
+                    clearInterval(interval);
+                    reject(new Error("巡逻兵超时：在最新消息中始终未找到播放按钮。"));
+                }
+            }, 300); // 每300毫秒巡逻一次，提高频率
+        });
+    }
+    // =================================================================
+
+    // --- 基础辅助函数 ---
+    function waitForElement(selector, elementName, timeout = 10000) {
+        return new Promise((resolve, reject) => {
+            const interval = setInterval(() => {
+                const elements = document.querySelectorAll(selector);
+                if (elements.length > 0) {
+                    clearInterval(interval);
+                    resolve(elements);
+                }
+            }, 500);
+            setTimeout(() => {
+                clearInterval(interval);
+                reject(new Error(`等待元素超时: ${elementName} (选择器: ${selector})`));
+            }, timeout);
+        });
+    }
+
+    // --- 启动UI ---
+    createDebugPanel();
+
+})();
